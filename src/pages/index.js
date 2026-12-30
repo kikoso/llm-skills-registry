@@ -1,18 +1,60 @@
 import Head from 'next/head';
-import Link from 'next/link';
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Masthead from '../components/Masthead';
 import registry from '../registry.json';
+
+const byName = (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
+
+function Listing({ skill, onTag }) {
+  const [state, setState] = useState('idle');
+  const timer = useRef();
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(skill.manifestUrl);
+      setState('copied');
+    } catch {
+      setState('failed');
+    }
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState('idle'), 2500);
+  };
+
+  return (
+    <li className="listing">
+      <div className="listing-line">
+        <h3>{skill.name}</h3>
+        <span className="leader" aria-hidden="true" />
+        <span className="author">{skill.author}</span>
+      </div>
+      <p>{skill.description}</p>
+      <div className="listing-links">
+        <button type="button" onClick={copy} aria-live="polite" aria-label={state === 'idle' ? `Copy link to ${skill.name}` : undefined}>
+          {state === 'copied' ? 'Link copied' : state === 'failed' ? 'Copy blocked, open the file' : 'Copy link'}
+        </button>
+        <a href={skill.manifestUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open the file for ${skill.name}`}>Open file</a>
+        {skill.homepageUrl && (
+          <a href={skill.homepageUrl} target="_blank" rel="noopener noreferrer" aria-label={`Docs for ${skill.name}`}>Docs</a>
+        )}
+        <span className="listing-tags">
+          {skill.tags?.map(tag => (
+            <button key={tag} type="button" onClick={() => onTag(tag)} aria-label={`Show ${tag} skills`}>{tag}</button>
+          ))}
+        </span>
+      </div>
+    </li>
+  );
+}
 
 export default function Home() {
   const [search, setSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState(null);
 
-  const allTags = useMemo(() => {
-    const tags = new Set();
-    registry.forEach(skill => {
-      skill.tags?.forEach(tag => tags.add(tag));
-    });
-    return Array.from(tags).sort();
+  const tagCounts = useMemo(() => {
+    const counts = {};
+    registry.forEach(skill => skill.tags?.forEach(tag => { counts[tag] = (counts[tag] || 0) + 1; }));
+    return Object.entries(counts).sort(([a], [b]) => a.localeCompare(b));
   }, []);
 
   const filteredSkills = useMemo(() => {
@@ -28,126 +70,89 @@ export default function Home() {
     });
   }, [search, selectedTag]);
 
+  const letters = useMemo(() => {
+    const groups = {};
+    [...filteredSkills].sort(byName).forEach(skill => {
+      const letter = skill.name[0].toUpperCase();
+      (groups[letter] = groups[letter] || []).push(skill);
+    });
+    return Object.entries(groups);
+  }, [filteredSkills]);
+
+  const chooseTag = (tag) => {
+    setSelectedTag(tag);
+    window.scrollTo({ top: 0 });
+  };
+
+  const clear = () => {
+    setSearch('');
+    setSelectedTag(null);
+  };
+
   return (
     <div className="container">
       <Head>
         <title>FindSkills.dev | LLM Skill Registry</title>
         <meta name="description" content="Discover and install verified skills for your AI agents and LLMs." />
-        <link rel="icon" href="/llm-skills-registry/favicon.svg" type="image/svg+xml" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         
         {/* Open Graph / Facebook */}
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://findskills.dev/" />
         <meta property="og:title" content="FindSkills.dev | LLM Skill Registry" />
         <meta property="og:description" content="Discover and install verified skills for your AI agents and LLMs." />
-        <meta property="og:image" content="https://kikoso.github.io/llm-skills-registry/og-image.png" />
+        <meta property="og:image" content="https://findskills.dev/og-image.png" />
 
         {/* Twitter */}
         <meta property="twitter:card" content="summary_large_image" />
         <meta property="twitter:url" content="https://findskills.dev/" />
         <meta property="twitter:title" content="FindSkills.dev | LLM Skill Registry" />
         <meta property="twitter:description" content="Discover and install verified skills for your AI agents and LLMs." />
-        <meta property="twitter:image" content="https://kikoso.github.io/llm-skills-registry/og-image.png" />
+        <meta property="twitter:image" content="https://findskills.dev/og-image.png" />
       </Head>
 
-      <header>
-        <h1>FindSkills.dev</h1>
-        <p className="subtitle">The open registry for LLM skills and AI agent tool manifests.</p>
-        <nav className="nav">
-          <Link href="/">Explore</Link>
-          <Link href="/submit">Submit a Skill</Link>
-        </nav>
-      </header>
-
-      <main>
-        <div className="filters">
-          <input 
-            type="text" 
-            placeholder="Search by name, description, or author..." 
-            className="search-input"
+      <Masthead current="directory" title="Skills for AI agents, listed A to Z">
+        <label className="search">
+          <span>Find a skill</span>
+          <input
+            type="search"
+            placeholder="Name, author or what it does"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          
-          <div className="tag-filters">
-            <button 
-              className={`tag-btn ${!selectedTag ? 'active' : ''}`}
-              onClick={() => setSelectedTag(null)}
-            >
-              All Skills
+        </label>
+        <div className="subjects" role="group" aria-label="Subjects">
+          <button type="button" aria-pressed={!selectedTag} onClick={() => setSelectedTag(null)}>
+            all <span>{registry.length}</span>
+          </button>
+          {tagCounts.map(([tag, count]) => (
+            <button key={tag} type="button" aria-pressed={selectedTag === tag} onClick={() => setSelectedTag(tag)}>
+              {tag} <span>{count}</span>
             </button>
-            {allTags.map(tag => (
-              <button 
-                key={tag} 
-                className={`tag-btn ${selectedTag === tag ? 'active' : ''}`}
-                onClick={() => setSelectedTag(tag)}
-              >
-                {tag}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="results-meta">
-          Showing {filteredSkills.length} {filteredSkills.length === 1 ? 'skill' : 'skills'}
-        </div>
-
-        <div className="skill-list">
-          {filteredSkills.map((skill) => (
-            <div key={skill.name} className="skill-card">
-              <div className="skill-name">{skill.name}</div>
-              <p>{skill.description}</p>
-              <div className="tags-container">
-                {skill.tags?.map(tag => (
-                  <span key={tag} className="tag">{tag}</span>
-                ))}
-              </div>
-              
-              <div className="skill-actions">
-                <button 
-                  className="action-btn primary"
-                  onClick={() => {
-                    navigator.clipboard.writeText(skill.manifestUrl);
-                    alert('Manifest URL copied to clipboard!');
-                  }}
-                >
-                  Install Skill
-                </button>
-                <a 
-                  href={skill.manifestUrl} 
-                  target="_blank" 
-                  rel="noopener noreferrer" 
-                  className="action-btn secondary"
-                  title="View Manifest JSON"
-                >
-                  JSON
-                </a>
-                {skill.homepageUrl && (
-                  <a 
-                    href={skill.homepageUrl} 
-                    target="_blank" 
-                    rel="noopener noreferrer" 
-                    className="action-btn secondary"
-                    title="View Documentation"
-                  >
-                    Docs
-                  </a>
-                )}
-              </div>
-
-              <div className="footer-meta">
-                <span>By {skill.author}</span>
-                <span>v{skill.version}</span>
-              </div>
-            </div>
           ))}
-          {filteredSkills.length === 0 && (
-            <div className="no-results">
-              <h3>No skills found</h3>
-              <p>Try adjusting your search or filters.</p>
-            </div>
-          )}
         </div>
+      </Masthead>
+
+      <main>
+        <p className="visually-hidden" role="status">
+          {filteredSkills.length} {filteredSkills.length === 1 ? 'skill' : 'skills'} listed
+        </p>
+        <div className={`directory${filteredSkills.length < 7 ? ' directory-short' : ''}`}>
+          {letters.map(([letter, skills]) => (
+            <section key={letter}>
+              <h2>{letter}</h2>
+              <ul>
+                {skills.map(skill => <Listing key={skill.name} skill={skill} onTag={chooseTag} />)}
+              </ul>
+            </section>
+          ))}
+        </div>
+        {filteredSkills.length === 0 && (
+          <div className="no-results">
+            <p>Nothing is listed under that. Try a shorter word or another subject.</p>
+            <button type="button" className="solid" onClick={clear}>Show all skills</button>
+          </div>
+        )}
       </main>
     </div>
   );

@@ -10,7 +10,7 @@ The open-source registry for LLM skills and AI agent tool manifests.
 
 ## Tech Stack
 - **Framework:** Next.js (Static Export)
-- **Styling:** Vanilla CSS (Modern Dark Mode)
+- **Styling:** Vanilla CSS
 - **Hosting:** GitHub Pages + Custom Domain (`findskills.dev`)
 - **Data:** JSON-based static registry
 
